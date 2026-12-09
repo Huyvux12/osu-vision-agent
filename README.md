@@ -1,5 +1,9 @@
 # Osu-AI-Reinforcement-Learning-Agent
 
+[![Hugging Face Model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-huyvux3005%2Fosu--auto--joint--v4%20(v4.0)-yellow)](https://huggingface.co/huyvux3005/osu-auto-joint-v4/tree/v4.0)
+[![Hugging Face Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-osu--auto--v4--project--minimalist-blue)](https://huggingface.co/datasets/huyvux3005/osu-auto-v4-project-minimalist)
+[![Kaggle Dataset](https://img.shields.io/badge/Kaggle%20Dataset-5.94%20GiB-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/datasets/huyv12345/osu-auto-v4-project-minimalist)
+
 Agent AI chơi **osu!lazer** (standard mode) trực tiếp từ hình ảnh màn hình (pixels-only) ở tần số **100 Hz**, không đọc bộ nhớ game hay file beatmap khi thi đấu. Cứ mỗi 10 ms, mô hình nhận 4 frame grayscale `160x120` gần nhất của playfield và dự đoán tọa độ con trỏ `(x, y)` cùng xác suất nhấn/giữ phím (`press`, `down`).
 
 Dự án phát triển trên nền tảng kiến trúc [`TareHimself/osu-auto`](https://github.com/TareHimself/osu-auto) (MIT), bổ sung pipeline huấn luyện/resume trên **Kaggle Dual T4 (`FP16`)**, sửa lỗi đồng bộ timestamp trong `FrameRing` khi chơi thực tế, và **viết lại toàn bộ engine chơi game live bằng Rust** ([`play/runner-rs/`](play/runner-rs)).
@@ -10,7 +14,7 @@ Dự án phát triển trên nền tảng kiến trúc [`TareHimself/osu-auto`](
 
 - **Kaggle Dataset**: [`huyv12345/osu-auto-v4-project-minimalist`](https://www.kaggle.com/datasets/huyv12345/osu-auto-v4-project-minimalist) (`5.94 GiB`, 182 exports / 1,473,142 frames render từ Autoplay với skin `[NM] Project Minimalist`)
 - **Hugging Face Dataset**: [`huyvux3005/osu-auto-v4-project-minimalist`](https://huggingface.co/datasets/huyvux3005/osu-auto-v4-project-minimalist)
-- **Model Weights (`joint_v4`)**: Checkpoint `joint_best.pt`, bản xuất `joint_best.onnx` + `joint_best.onnx.data` và `MANIFEST.sha256` đã sẵn sàng để tải lên Hugging Face Hub *(link repository trọng số sẽ được gắn ngay sau khi upload)*.
+- **Hugging Face Model (`joint_v4`, tag [`v4.0`](https://huggingface.co/huyvux3005/osu-auto-joint-v4/tree/v4.0))**: [`huyvux3005/osu-auto-joint-v4`](https://huggingface.co/huyvux3005/osu-auto-joint-v4) (`joint_best.onnx` + `joint_best.onnx.data`, `joint_best.pt`, `joint_best.json`, `MANIFEST.sha256`).
 - **Training Logs & Metrics**: Lưu đầy đủ trong [`results/joint_v4/`](results/joint_v4) (`config.json`, `history.json`, `evals.json`, `run_summary.json`, `MANIFEST.sha256`).
 
 ---
@@ -148,7 +152,10 @@ Xem hướng dẫn chi tiết tại [`play/README.md`](play/README.md):
 # Build Rust runner
 powershell -ExecutionPolicy Bypass -File play\runner-rs\build.ps1
 
-# Promote model vào data/models/current/
+# Cách A: tải trực tiếp trọng số pre-trained (tag v4.0) từ Hugging Face vào data/models/current/
+uv run --with huggingface_hub python -c "from huggingface_hub import snapshot_download; snapshot_download('huyvux3005/osu-auto-joint-v4', revision='v4.0', allow_patterns=['joint_best.*'], local_dir='data/models/current')"
+
+# Hoặc Cách B: promote model vừa train từ data/models/joint_v4 vào data/models/current/
 cd py && uv run python -m osu_auto.promote joint_v4 && cd ..
 
 # Chạy live (nhấn F8 để bật/tắt AI trong osu!lazer, F9 để thoát)
