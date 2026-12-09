@@ -1,0 +1,53 @@
+[
+  {
+    "map": "1761111[X]",
+    "model": "data/models/joint_v4/joint_best.pt",
+    "delay": 0,
+    "latency": 0.0,
+    "circle_hit_rate": 0.9928400954653938,
+    "game_accuracy": 0.9758955152213579,
+    "score": 646822,
+    "max_combo": 322,
+    "circles": 838,
+    "presses": 846,
+    "hits": {
+      "Great": 813,
+      "SliderTailHit": 385,
+      "IgnoreHit": 388,
+      "LargeTickHit": 52,
+      "Ok": 14,
+      "Meh": 5,
+      "Miss": 6,
+      "IgnoreMiss": 7,
+      "LargeTickMiss": 31
+    },
+    "timing": null,
+    "when": "2026-12-09 10:38"
+  },
+  {
+    "map": "241526[Hard]",
+    "model": "data/models/joint_v4/joint_best.pt",
+    "delay": 0,
+    "latency": 0.0,
+    "circle_hit_rate": 0.9838420107719928,
+    "game_accuracy": 0.97885443583118,
+    "score": 651551,
+    "max_combo": 77,
+    "circles": 557,
+    "presses": 574,
+    "hits": {
+      "Great": 538,
+      "SliderTailHit": 395,
+      "IgnoreHit": 396,
+      "LargeTickHit": 178,
+      "Ok": 10,
+      "Miss": 9,
+      "SmallBonus": 18,
+      "LargeBonus": 14,
+      "LargeTickMiss": 2,
+      "IgnoreMiss": 1
+    },
+    "timing": null,
+    "when": "2026-12-09 11:18"
+  }
+]

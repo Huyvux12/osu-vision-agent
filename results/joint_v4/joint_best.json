@@ -1,0 +1,19 @@
+{
+  "stack": 4,
+  "offsets": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "latency_max_ms": 40.0,
+  "frame_hw": [
+    120,
+    160
+  ],
+  "outputs": 4,
+  "attention_hw": [
+    15,
+    20
+  ]
+}
