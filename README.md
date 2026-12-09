@@ -167,4 +167,4 @@ cd py && uv run python -m osu_auto.promote joint_v4 && cd ..
 ## Lưu ý sử dụng & Bản quyền
 
 - Dự án chỉ phục vụ mục đích nghiên cứu học máy và thị giác máy tính. **Không sử dụng để chơi online hoặc submit điểm xếp hạng.** Chỉ chạy offline trên map local hoặc chế độ luyện tập.
-- **Ghi nhận đóng góp**: Mã nguồn gốc kiến trúc `FrameNet`, pipeline `OsuAuto.Host` và synthetic map generator thuộc về [`TareHimself/osu-auto`](https://github.com/TareHimself/osu-auto) ([MIT License](LICENSE)) và fork [`TareHimself/osu-ml`](https://github.com/TareHimself/osu-ml). Nhóm phát triển bổ sung tối ưu train Kaggle T4 (`FP16`, checkpoint resume), fix `FrameRing` timestamp anchor, bộ dataset `[NM] Project Minimalist` và engine Rust `play/runner-rs`.
+
