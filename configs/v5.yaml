@@ -1,0 +1,33 @@
+# joint_v5: Tier 1 FrameNetV5 on v3_all.json (Project Minimalist skin) with multi-scale temporal offsets and 2xT4 DDP.
+#   uv run python -m osu_auto.synth --config ../configs/v5.yaml
+#   uv run python -m osu_auto.maps --fetch ../data/jobs/v3_all.json
+#   uv run python -m osu_auto.export_jobs --config ../configs/v5.yaml
+#   torchrun --standalone --nproc_per_node=2 -m osu_auto.train_joint --config ../configs/v5.yaml
+
+synth:
+  - families: jumps,sliders,streams,dense,chains,patterns
+  - families: mixed
+    seeds: 2
+  - families: spinners
+    cs: 4
+    seeds: 2
+
+export:
+  jobs: data/jobs/v3_all.json
+  out: data/exports_v3
+  list: data/jobs/train_v4.txt
+  workers: 5
+  skin: data/skins/NM.Project.Minimalist.osk
+
+train:
+  exports: data/jobs/train_v4.txt
+  out: data/models/joint_v5
+  arch: v5
+  offsets: "0,1,2,4,8,16"
+  epochs: 40
+  batch: 128
+  lr: 4.2e-4
+  chunk_gb: 2.0
+  amp_dtype: fp16
+  grad_clip: 1.0
+  wandb: osu-auto

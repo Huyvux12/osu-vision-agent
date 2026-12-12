@@ -40,7 +40,8 @@ class _WithAttention(nn.Module):
 
 def export(checkpoint: str | Path, out: str | Path | None = None, samples: int = 100, frames_from: str | Path | None = None,
            tol_px: float = 0.5, tol_prob: float = 0.01) -> Path:
-    model, ck = load_checkpoint(checkpoint)
+    raw_model, ck = load_checkpoint(checkpoint, deploy=False)
+    model, _ = load_checkpoint(checkpoint, deploy=True)
     h, w = ck["frame_hw"]
     stack = ck["stack"]
     out = Path(out) if out else Path(checkpoint).with_suffix(".onnx")
@@ -48,13 +49,33 @@ def export(checkpoint: str | Path, out: str | Path | None = None, samples: int =
     frames = torch.zeros(1, stack, h, w)
     aux = torch.zeros(1, 2)
     attention = model.aim_head == "softargmax"
+    raw_module = (_WithAttention(raw_model) if attention else raw_model).eval()
     module = (_WithAttention(model) if attention else model).eval()
     names = ["out", "attention"] if attention else ["out"]
-    torch.onnx.export(module, (frames, aux), str(out), opset_version=17, input_names=["frames", "aux"], output_names=names, dynamo=True)
-
-    meta = {"stack": stack, "offsets": ck.get("offsets"), "latency_max_ms": float(ck.get("latency_max_ms", 0.0)), "frame_hw": [h, w], "outputs": 4}
     if attention:
-        meta["attention_hw"] = [h // 8, w // 8]
+        with torch.no_grad():
+            ref_test = raw_module(frames, aux)
+            dep_test = module(frames, aux)
+        att_hw = list(ref_test[1].shape[-2:])
+        deploy_diff = float((ref_test[0] - dep_test[0]).abs().max())
+        deploy_att_diff = float((ref_test[1] - dep_test[1]).abs().max())
+        if deploy_diff > 1e-4 or deploy_att_diff > 1e-4:
+            raise RuntimeError(f"switch_to_deploy parity mismatch: out={deploy_diff:.2e}, att={deploy_att_diff:.2e}")
+    else:
+        att_hw = None
+    opset = 18 if ck.get("arch", "v4") == "v5" else 17
+    torch.onnx.export(module, (frames, aux), str(out), opset_version=opset, input_names=["frames", "aux"], output_names=names, dynamo=True)
+
+    meta = {
+        "arch": ck.get("arch", "v4"),
+        "stack": stack,
+        "offsets": ck.get("offsets"),
+        "latency_max_ms": float(ck.get("latency_max_ms", 0.0)),
+        "frame_hw": [h, w],
+        "outputs": 4,
+    }
+    if att_hw is not None:
+        meta["attention_hw"] = att_hw
     out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
 
     rng = np.random.default_rng(0)
@@ -65,7 +86,7 @@ def export(checkpoint: str | Path, out: str | Path | None = None, samples: int =
         f = torch.from_numpy(s[None]).float() / 255.0
         a = torch.tensor([[rng.random(), 0.0]], dtype=torch.float32)
         with torch.no_grad():
-            ref_all = module(f, a)
+            ref_all = raw_module(f, a)
         ref = (ref_all[0] if attention else ref_all)[0].double()
         got_all = sess.run(None, {"frames": f.numpy(), "aux": a.numpy()})
         got = torch.from_numpy(got_all[0][0]).double()

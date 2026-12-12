@@ -52,6 +52,34 @@ Cấu hình chuẩn tại [`configs/v4.yaml`](configs/v4.yaml), huấn luyện *
 
 ---
 
+## Nâng cấp Kiến trúc Tier 1 (`FrameNetV5` — `joint_v5`) & 2×T4 DDP
+
+Phiên bản Tier 1 (`--arch v5`, cấu hình tại [`configs/v5.yaml`](configs/v5.yaml)) cải tiến mạnh mẽ cả độ chính xác aim lẫn khả năng khóa nhịp bấm phím mà **không cần export lại dataset `v4`**, đồng thời bổ sung **PyTorch DDP thực thụ** (`torchrun`, `SyncBatchNorm`, sharding cân bằng theo số row trên mỗi GPU) và **Lộ trình Tier 2–3** tại [`docs/ROADMAP_TIER2_3.md`](docs/ROADMAP_TIER2_3.md):
+
+- **Đầu vào đa thang thời gian & không gian:** `offsets=[0, 1, 2, 4, 8, 16]` (tầm nhìn 160 ms thay cho 30 ms) + 3 kênh sai phân thời gian `_diff_w` (10 ms / 40 ms / 160 ms) + `CoordConv` `[-1, 1]`.
+- **Backbone RepVGG + Global Self-Attention:** Train đa nhánh (`3×3` + `1×1` + identity BN) và gộp toán học (`switch_to_deploy`) về 1 lớp `3×3` phẳng (`~0.99M` tham số deploy), kết hợp `GlobalContext2D` (`8×10` tokens) ở stride 16.
+- **FPN Stride-4 Sub-pixel SoftArgmax (`30×40`) + Attention-Pooled Click Head:** Thay `AdaptiveAvgPool2d((3, 4))` (làm mờ approach circle) bằng pooling trực tiếp theo bản đồ attention `att4`/`att8` kèm global stats & sub-pixel offset `[-1, +1]` ô lưới.
+
+### So sánh `joint_v4` (`FrameNet`) vs `joint_v5` (`FrameNetV5`, 40 epochs 2×T4 DDP)
+
+| Chỉ số | `joint_v4` (`FrameNet`) | `joint_v5` (`FrameNetV5`) | Cải thiện |
+|---|---|---|---|
+| Cấu hình train | 40e, `stack=4` (`0..3`), `--batch 128` (`20,769s`) | 40e, `offsets=0,1,2,4,8,16`, **2×T4 DDP** (`--batch 128`/GPU = global `256`, `24,829s`) | GPU0 `82.95%` / GPU1 `82.83%` util (`4.9 GiB` VRAM/GPU) |
+| `val_mean_px` (best) | `11.23 px` (Ep 39) | **`7.94 px`** (Ep 38) | **-29.3% sai số aim** |
+| `val_median_px` (best) | `6.52 px` (Ep 39) | **`4.73 px`** (Ep 38) | **-27.5% sai số aim** |
+| `press_precision_tol1` | `91.18%` (Ep 39) / `93.04%` (Ep 36) | **`96.30%`** (Ep 38) | **Giảm >2x false-positive click** |
+| `press_recall_tol1` | `97.99%` (Ep 39) | **`98.13%`** (Ep 39) | Nhạy hơn ở vùng nhịp dày |
+| `down_acc` (giữ phím/slider) | `98.81%` (Ep 39) | **`99.71%`** (Ep 39) | **Giảm 4.1x lỗi giữ phím (`1.19% → 0.29%`)** |
+| ONNX parity (100 real frames) | `6.67e-04 px` | **`2.29e-04 px`** (click prob `2.27e-07`, att `4.32e-07`) | Export opset 18, `attention_hw = [30, 40]` |
+| Closed-loop `1761111 [X]` (`delay=0`) | `97.59%` acc (`813 Great`, `6 Miss`) | **`97.67%` acc** (`817 Great`, `60 LargeTickHit`) | Chính xác timing tốt hơn (`837/838` presses) |
+| Closed-loop `241526 [Hard]` (`delay=0`) | `97.89%` acc (`98.38%` hit, `651,551`) | **`99.40%` acc** (`99.28%` hit, **`796,270`**, **`0` LargeTickMiss**) | **Vượt cả tham chiếu tác giả (`98.9%`)** |
+| Closed-loop Spinner RPM (`d0` / `d2`) | — | **`672.3` RPM** (`100% SS`) / **`539.3` RPM** | Vượt tham chiếu tác giả (`650` / `530` RPM) |
+| Rust `verify` 500 ticks (`CUDA` / `CPU`) | `3.128 ms` / `5.812 ms` | **`3.135 ms`** / **`4.294 ms`** (`0/500` key mismatch) | **Nhanh hơn 26% trên CPU**, sẵn sàng 100 Hz |
+
+> Log & kết quả chi tiết của `joint_v5` lưu tại [`results/joint_v5/`](results/joint_v5) (`config.json`, `history.json`, `evals.json`, `benchmark_summary.json`, `run_summary.json`, `MANIFEST.sha256`).
+
+---
+
 ## Kiến trúc hệ thống
 
 ```mermaid
@@ -88,8 +116,9 @@ flowchart LR
 ## Cấu trúc thư mục
 
 ```text
-configs/          Cấu hình YAML cho export và training (v4.yaml)
-py/               Pipeline Python: synth/ranked maps, export_jobs, train_joint, evaluate, export_onnx
+configs/          Cấu hình YAML cho export và training (v4.yaml, v5.yaml)
+docs/             Lộ trình nâng cấp Tier 2–3 (ROADMAP_TIER2_3.md)
+py/               Pipeline Python: synth/ranked maps, export_jobs, train_joint (DDP), evaluate, export_onnx
 play/
   ├── runner-rs/  Engine live gameplay viết bằng Rust (WGC + D3D11 shader + ORT + SendInput 100 Hz)
   ├── overlay/    Stream overlay HTML/SSE cho OBS (--overlay)
@@ -97,7 +126,7 @@ play/
 host/             C# OsuAuto.Host điều khiển qua ZeroMQ để export dataset & eval closed-loop
 lazer/            Submodule Git: nhánh osu!lazer hỗ trợ headless host (TareHimself/osu-ml)
 data/jobs/        Danh sách job map chuẩn (v3_all.json)
-results/joint_v4/ Log & kết quả đánh giá đã kiểm chứng của model joint_v4
+results/          Log & kết quả đánh giá đã kiểm chứng (joint_v4/, joint_v5/)
 ```
 
 *(Thư mục `play/runner/` và `play/shell/` dùng C++ của bản gốc đã được loại bỏ để sử dụng hoàn toàn engine Rust tại `play/runner-rs/`.)*
@@ -137,11 +166,14 @@ uv run python -m osu_auto.export_jobs --config ../configs/v4.yaml
 # Trên GPU hỗ trợ bf16 (RTX 30/40+):
 uv run python -m osu_auto.train_joint --config ../configs/v4.yaml
 
-# Trên Kaggle / GPU Turing (2x T4 FP16, tiết kiệm VRAM với chunk-gb 3):
+# Tier 1 FrameNetV5 Multi-GPU DDP trên 2× NVIDIA Tesla T4 (Kaggle FP16):
+torchrun --standalone --nproc_per_node=2 -m osu_auto.train_joint --config ../configs/v5.yaml --sync-bn
+
+# Hoặc chạy single-GPU v4 trên T4:
 uv run python -m osu_auto.train_joint --config ../configs/v4.yaml --batch 128 --chunk-gb 3 --amp-dtype fp16 --lr 3e-4
 
 # Xuất lại ONNX nếu cần:
-uv run python -m osu_auto.export_onnx ../data/models/joint_v4/joint_best.pt
+uv run python -m osu_auto.export_onnx ../data/models/joint_v5/joint_best.pt
 ```
 
 ### 4. Chạy game live với Rust Engine
@@ -167,4 +199,3 @@ cd py && uv run python -m osu_auto.promote joint_v4 && cd ..
 ## Lưu ý sử dụng & Bản quyền
 
 - Dự án chỉ phục vụ mục đích nghiên cứu học máy và thị giác máy tính. **Không sử dụng để chơi online hoặc submit điểm xếp hạng.** Chỉ chạy offline trên map local hoặc chế độ luyện tập.
-

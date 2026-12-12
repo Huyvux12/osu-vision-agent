@@ -125,7 +125,7 @@ class GpuChunkLoader:
                  real_prob: float = 0.5, real_lag: int = 5, batch: int = 128, shuffle: bool = True, drop_last: bool = True, seed: int = 0,
                  stride: int = 1, pool: int = 1, heat: float = 0.0, heat_floor: float = 0.25, click_reweight: bool = False, latency_max_ms: float = 0.0, step_ms: float = 10.0,
                  active_only: bool = True, offsets: list[int] | None = None, spin_recover: float = 0.0, spin_weight: float = 2.0,
-                 cursor_scale: tuple[float, float] = (1.0, 1.0), cursor_scale_p: float = 0.0):
+                 cursor_scale: tuple[float, float] = (1.0, 1.0), cursor_scale_p: float = 0.0, rank: int = 0, world_size: int = 1):
         """`heat` > 0 samples rows in proportion to (strain of the approached object, normalised to mean 1) + press windows,
         mixed with uniform: weight = heat_floor + heat * score. 0 keeps uniform sampling."""
         self.exports = exports
@@ -147,6 +147,11 @@ class GpuChunkLoader:
         self.active_only = active_only
         self.spin_recover = spin_recover
         self.spin_weight = spin_weight
+        self.rank = rank
+        self.world_size = world_size
+        self.base_seed = seed
+        self.epoch = 0
+        self._prepared: tuple[list[list[int]], list[int]] | None = None
         self._spin_setup()
         self.latency_max_ms = latency_max_ms
         self.step_ms = step_ms
@@ -156,13 +161,57 @@ class GpuChunkLoader:
                 raise ValueError("heat sampling needs strain data in every export's meta (run backfill_labels)")
             self.strain_scale = float(np.concatenate([e.strain for e in exports]).mean()) or 1.0
         self.gen = torch.Generator(device=device)
-        self.gen.manual_seed(seed)
+        self.gen.manual_seed(seed + rank * 1009)
         self.rng = np.random.default_rng(seed)
         self.cursor_scale = cursor_scale if cursor_scale_p > 0 and cursor_scale != (1.0, 1.0) else None
         self.cursor_scale_p = cursor_scale_p
         self.cursor = GpuCursor(exports, device, max_scale=self.cursor_scale[1] if self.cursor_scale else 1.0)
         self.chunk_bytes = chunk_bytes
-        self.groups = self._group(list(range(len(exports))))
+        self._row_counts = [len(self._rows(e)) for e in self.exports]
+        self.groups = self._group(self._partition_indices(0))
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = epoch
+
+    def _partition_indices(self, epoch: int) -> list[int]:
+        if self.world_size <= 1:
+            return list(range(len(self.exports)))
+        buckets: list[list[int]] = [[] for _ in range(self.world_size)]
+        loads = [0] * self.world_size
+        if self.shuffle:
+            idx = list(range(len(self.exports)))
+            np.random.default_rng(self.base_seed + epoch).shuffle(idx)
+        else:
+            idx = sorted(range(len(self.exports)), key=lambda i: self._row_counts[i], reverse=True)
+        for k in idx:
+            r = int(np.argmin(loads))
+            buckets[r].append(k)
+            loads[r] += self._row_counts[k]
+        return buckets[self.rank]
+
+    def prepare_epoch(self, epoch: int | None = None) -> int:
+        """Build deterministic DDP shards and chunk order for `epoch`, returning this rank's exact batch count."""
+        if epoch is not None:
+            self.epoch = epoch
+        if self.world_size > 1:
+            self.gen.manual_seed(self.base_seed + self.epoch * 100003 + self.rank * 1009)
+        shard = self._partition_indices(self.epoch)
+        if self.shuffle and self.world_size == 1:
+            self.rng.shuffle(shard)
+        groups = self._group(shard)
+        order = list(range(len(groups)))
+        if self.shuffle:
+            if self.world_size > 1:
+                np.random.default_rng(self.base_seed + self.epoch * 997 + self.rank).shuffle(order)
+            else:
+                self.rng.shuffle(order)
+        self.groups = groups
+        self._prepared = (groups, order)
+        n = 0
+        for g in groups:
+            rows = sum(self._row_counts[k] for k in g)
+            n += rows // self.batch if self.drop_last else -(-rows // self.batch)
+        return n
 
     def _group(self, order: list[int]) -> list[list[int]]:
         groups: list[list[int]] = []
@@ -362,40 +411,50 @@ class GpuChunkLoader:
 
     def __iter__(self):
         """Shuffling regroups exports into fresh chunks each epoch, so a chunk mixes maps and skins instead of following directory order."""
-        if self.shuffle:
-            exports = list(range(len(self.exports)))
-            self.rng.shuffle(exports)
-            self.groups = self._group(exports)
-        order = list(range(len(self.groups)))
-        if self.shuffle:
-            self.rng.shuffle(order)
+        if self._prepared is not None:
+            groups, order = self._prepared
+            self._prepared = None
+        else:
+            self.prepare_epoch(self.epoch)
+            groups, order = self._prepared
+            self._prepared = None
+            self.epoch += 1
+        if not order:
+            return
         pending: dict[int, Chunk] = {}
         lock = threading.Lock()
 
         def read(i: int) -> None:
-            c = self._read(self.groups[order[i]])
+            c = self._read(groups[order[i]])
             with lock:
                 pending[i] = c
 
-        thread = threading.Thread(target=read, args=(0,))
+        thread: threading.Thread | None = threading.Thread(target=read, args=(0,))
         thread.start()
-        for n in range(len(order)):
-            thread.join()
-            with lock:
-                chunk = self._to_device(pending.pop(n))
-            if n + 1 < len(order):
-                thread = threading.Thread(target=read, args=(n + 1,))
-                thread.start()
-            rows = chunk.rows
-            if self.shuffle and chunk.weight is not None:
-                rows = rows[torch.multinomial(chunk.weight, len(rows), replacement=True, generator=self.gen)]
-            elif self.shuffle:
-                rows = rows[torch.randperm(len(rows), generator=self.gen, device=self.device)]
-            stop = len(rows) - len(rows) % self.batch if self.drop_last else len(rows)
-            for start in range(0, stop, self.batch):
-                yield self._batch(chunk, rows[start:start + self.batch])
-            del chunk
-            torch.cuda.empty_cache()
+        try:
+            for n in range(len(order)):
+                thread.join()
+                with lock:
+                    chunk = self._to_device(pending.pop(n))
+                if n + 1 < len(order):
+                    thread = threading.Thread(target=read, args=(n + 1,))
+                    thread.start()
+                else:
+                    thread = None
+                rows = chunk.rows
+                if self.shuffle and chunk.weight is not None:
+                    rows = rows[torch.multinomial(chunk.weight, len(rows), replacement=True, generator=self.gen)]
+                elif self.shuffle:
+                    rows = rows[torch.randperm(len(rows), generator=self.gen, device=self.device)]
+                stop = len(rows) - len(rows) % self.batch if self.drop_last else len(rows)
+                for start in range(0, stop, self.batch):
+                    yield self._batch(chunk, rows[start:start + self.batch])
+                del chunk
+                torch.cuda.empty_cache()
+        finally:
+            if thread is not None and thread.is_alive():
+                thread.join()
+            pending.clear()
 
 
 def split_exports(exports: list[FrameExport], holdout: float, seed: int = 0) -> tuple[list[FrameExport], list[FrameExport]]:

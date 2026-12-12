@@ -1,0 +1,22 @@
+{
+  "arch": "v5",
+  "stack": 6,
+  "offsets": [
+    0,
+    1,
+    2,
+    4,
+    8,
+    16
+  ],
+  "latency_max_ms": 40.0,
+  "frame_hw": [
+    120,
+    160
+  ],
+  "outputs": 4,
+  "attention_hw": [
+    30,
+    40
+  ]
+}

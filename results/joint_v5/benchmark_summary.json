@@ -1,0 +1,156 @@
+{
+  "model": "data/models/joint_v5/joint_best.pt",
+  "skin": "data/skins/NM.Project.Minimalist.osk",
+  "runs": [
+    {
+      "name": "high_tide_x",
+      "elapsed_s": 1232.72
+    },
+    {
+      "name": "renatus_hard",
+      "elapsed_s": 1231.78
+    },
+    {
+      "name": "spinner_d0",
+      "elapsed_s": 599.75
+    },
+    {
+      "name": "spinner_d2",
+      "elapsed_s": 619.62
+    }
+  ],
+  "evals": [
+    {
+      "map": "1761111[X]",
+      "model": "data/models/joint_v5/joint_best.pt",
+      "delay": 0,
+      "latency": 0.0,
+      "circle_hit_rate": 0.986873508353222,
+      "game_accuracy": 0.9766637856525497,
+      "score": 635289,
+      "max_combo": 71,
+      "circles": 838,
+      "presses": 837,
+      "hits": {
+        "Great": 817,
+        "SliderTailHit": 383,
+        "IgnoreHit": 387,
+        "LargeTickHit": 60,
+        "Meh": 5,
+        "IgnoreMiss": 10,
+        "Miss": 11,
+        "Ok": 5,
+        "LargeTickMiss": 23
+      },
+      "timing": null,
+      "when": "2026-12-12 19:32"
+    },
+    {
+      "map": "241526[Hard]",
+      "model": "data/models/joint_v5/joint_best.pt",
+      "delay": 0,
+      "latency": 0.0,
+      "circle_hit_rate": 0.992818671454219,
+      "game_accuracy": 0.9939707149009475,
+      "score": 796270,
+      "max_combo": 94,
+      "circles": 557,
+      "presses": 567,
+      "hits": {
+        "Great": 552,
+        "SliderTailHit": 396,
+        "IgnoreHit": 396,
+        "LargeTickHit": 180,
+        "Miss": 4,
+        "SmallBonus": 18,
+        "LargeBonus": 14,
+        "Ok": 1
+      },
+      "timing": null,
+      "when": "2026-12-12 19:53"
+    },
+    {
+      "map": "spinners-cs4-ar9-s0[lowest]",
+      "model": "data/models/joint_v5/joint_best.pt",
+      "delay": 0,
+      "latency": 0.0,
+      "circle_hit_rate": 1.0,
+      "game_accuracy": 1.0,
+      "score": 1015150,
+      "max_combo": 42,
+      "circles": 32,
+      "presses": 34,
+      "hits": {
+        "Great": 32,
+        "SliderTailHit": 4,
+        "IgnoreHit": 4,
+        "SmallBonus": 280,
+        "LargeBonus": 247,
+        "LargeTickHit": 6
+      },
+      "timing": null,
+      "when": "2026-12-12 20:03"
+    },
+    {
+      "map": "spinners-cs4-ar9-s0[lowest]",
+      "model": "data/models/joint_v5/joint_best.pt",
+      "delay": 2,
+      "latency": 20.0,
+      "circle_hit_rate": 0.96875,
+      "game_accuracy": 0.9710982658959537,
+      "score": 807572,
+      "max_combo": 15,
+      "circles": 32,
+      "presses": 36,
+      "hits": {
+        "Great": 31,
+        "SliderTailHit": 4,
+        "IgnoreHit": 4,
+        "SmallBonus": 280,
+        "LargeBonus": 247,
+        "LargeTickHit": 6,
+        "Miss": 1
+      },
+      "timing": null,
+      "when": "2026-12-12 20:14"
+    }
+  ],
+  "spinner_rpm": {
+    "delay_0": {
+      "spinner_count": 18,
+      "full_mean_rpm": 672.3,
+      "full_median_rpm": 672.5,
+      "steady_mean_rpm": 671.3,
+      "steady_median_rpm": 672.0
+    },
+    "delay_2": {
+      "spinner_count": 18,
+      "full_mean_rpm": 539.3,
+      "full_median_rpm": 541.0,
+      "steady_mean_rpm": 541.2,
+      "steady_median_rpm": 541.3
+    }
+  },
+  "v4_reference": {
+    "1761111[X]": {
+      "circle_hit_rate": 0.99284,
+      "game_accuracy": 0.9759
+    },
+    "241526[Hard]": {
+      "circle_hit_rate": 0.98384,
+      "game_accuracy": 0.97885
+    }
+  },
+  "author_reference": {
+    "1761111[X]": {
+      "circle_hit_rate": 0.992,
+      "game_accuracy": 0.984
+    },
+    "241526[Hard]": {
+      "circle_hit_rate": 0.996,
+      "game_accuracy": 0.989
+    },
+    "spinner_rpm_delay_0": 650,
+    "spinner_rpm_delay_2": 530
+  }
+}
