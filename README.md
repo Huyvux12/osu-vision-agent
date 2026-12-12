@@ -64,6 +64,8 @@ Phiên bản Tier 1 (`--arch v5`, cấu hình tại [`configs/v5.yaml`](configs/
 
 | Chỉ số | `joint_v4` (`FrameNet`) | `joint_v5` (`FrameNetV5`) | Cải thiện |
 |---|---|---|---|
+| Tham số (train / deploy) | `2,417,348` (~9.69 MB ONNX) | **`1,056,838` train / `992,710` deploy** (~4.29 MB ONNX) | **Gọn hơn ~2.4×**, ít overfit hơn |
+| Phân bổ tham số | `65.2%` ở `heads` MLP (`1.58M`), `34.8%` Conv+Aim | **`84.0%`** ở Backbone + `ctx` + FPN, chỉ `16.0%` ở `click_head` | Dồn dung lượng vào xử lý không gian–thời gian |
 | Cấu hình train | 40e, `stack=4` (`0..3`), `--batch 128` (`20,769s`) | 40e, `offsets=0,1,2,4,8,16`, **2×T4 DDP** (`--batch 128`/GPU = global `256`, `24,829s`) | GPU0 `82.95%` / GPU1 `82.83%` util (`4.9 GiB` VRAM/GPU) |
 | `val_mean_px` (best) | `11.23 px` (Ep 39) | **`7.94 px`** (Ep 38) | **-29.3% sai số aim** |
 | `val_median_px` (best) | `6.52 px` (Ep 39) | **`4.73 px`** (Ep 38) | **-27.5% sai số aim** |
